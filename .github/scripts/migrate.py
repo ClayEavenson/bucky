@@ -30,6 +30,12 @@ ARCHIVE_PATH = re.compile(r'^/(?:(?:author|category|tag)/[^/]+(?:/page/[0-9]+)?|
 IMAGE_SIZE = re.compile(r'-[0-9]+x[0-9]+(?=-[0-9]+$|$)')
 
 
+class LegacyRedirect(ValueError):
+    def __init__(self, source, destination):
+        self.destination = destination
+        super().__init__(f'{source} redirects to {destination}')
+
+
 def fetch(url, max_bytes=20_000_000):
     request = Request(url, headers={'User-Agent': 'BagEmSiteMigration/1.0'})
     for attempt in range(4):
@@ -100,7 +106,9 @@ def metadata(soup, key):
 def snapshot(path):
     source = ORIGIN + path
     raw, final_url, content_type = fetch(source)
-    if content_type != 'text/html' or urlsplit(final_url).path != path:
+    if urlsplit(final_url).path != path:
+        raise LegacyRedirect(path, urlsplit(final_url).path)
+    if content_type != 'text/html':
         raise ValueError(f'Unexpected result for {path}: {final_url} ({content_type})')
     soup = BeautifulSoup(raw, 'html.parser')
     headings = soup.select('h1')
@@ -166,7 +174,7 @@ def snapshot(path):
             kept.update(loading='lazy', allowfullscreen='', title=kept.get('title') or 'Embedded video or booking tool')
         if node.name == 'video':
             kept.update(controls='', preload='metadata')
-        if node.name == 'div' and 'e-gallery-container' in previous.get('class', []):
+        if node.name == 'div' and {'e-gallery-container', 'elementor-gallery__container'}.intersection(previous.get('class', [])):
             kept['class'] = 'gallery-grid'
         if node.name == 'h1':
             if node.get_text(' ', strip=True) == heading:
@@ -267,12 +275,11 @@ def write_sitemap(filename, entries):
     ET.ElementTree(root).write(ROOT / filename, encoding='utf-8', xml_declaration=True)
 
 
-def write_site_metadata(entries):
-    sitemap_names = ['page-sitemap.xml', 'post-sitemap.xml']
+def write_site_metadata(entries, sitemap_parts, legacy_redirects):
     namespace = 'http://www.sitemaps.org/schemas/sitemap/0.9'
     sitemap_index = ET.Element(f'{{{namespace}}}sitemapindex')
-    for name in sitemap_names:
-        write_sitemap(name, dict(sitemap(f'{ORIGIN}/{name}')))
+    for name, urls in sitemap_parts.items():
+        write_sitemap(name, urls)
         child = ET.SubElement(sitemap_index, f'{{{namespace}}}sitemap')
         ET.SubElement(child, f'{{{namespace}}}loc').text = f'{ORIGIN}/{name}'
     ET.ElementTree(sitemap_index).write(ROOT / 'sitemap_index.xml', encoding='utf-8', xml_declaration=True)
@@ -282,7 +289,7 @@ def write_site_metadata(entries):
     config = json.loads(config_path.read_text(encoding='utf-8'))
     redirects = config.setdefault('redirects', [])
     existing = {item['source']: item for item in redirects}
-    for source, destination in REDIRECTS.items():
+    for source, destination in sorted((REDIRECTS | legacy_redirects).items()):
         for variant in (source, source.rstrip('/')):
             rule = {'source': variant, 'destination': destination, 'statusCode': 301}
             if variant not in existing:
@@ -290,10 +297,18 @@ def write_site_metadata(entries):
             elif existing[variant] != rule:
                 raise ValueError(f'Conflicting rule for {variant}')
     config_path.write_text(json.dumps(config, indent=2) + '\n', encoding='utf-8')
+    home_path = ROOT / 'index.html'
+    homepage = home_path.read_text(encoding='utf-8')
+    if 'rel="canonical"' not in homepage:
+        homepage = homepage.replace('</head>', f'<link rel="canonical" href="{ORIGIN}/">\n</head>', 1)
+        home_path.write_text(homepage, encoding='utf-8')
 
 
 def main():
     entries = dict(sitemap(ORIGIN + '/sitemap_index.xml'))
+    sitemap_parts = {name: dict(sitemap(f'{ORIGIN}/{name}')) for name in ('page-sitemap.xml', 'post-sitemap.xml')}
+    if set(entries) != set().union(*sitemap_parts.values()):
+        raise ValueError('The source sitemap index and its page and post sitemaps do not match')
     if len(entries) < 200 or not (HAND_BUILT | REDIRECTS.keys()) <= entries.keys():
         raise RuntimeError(f'Incomplete inventory: {len(entries)} URLs')
     paths = sorted(entries.keys() - HAND_BUILT - REDIRECTS.keys())
@@ -315,6 +330,7 @@ def main():
     indexed_count = len(records)
     checked_archives = set(entries)
     skipped_archives = {}
+    linked_redirects = {}
     for _ in range(3):
         archive_paths = set().union(*(item['archive_links'] for item in records.values())) - checked_archives
         if not archive_paths:
@@ -328,8 +344,14 @@ def main():
                     item = future.result()
                     records[path] = item
                     assets.update(item['assets'])
+                except LegacyRedirect as exc:
+                    linked_redirects[path] = exc.destination
                 except Exception as exc:
                     skipped_archives[path] = str(exc)
+    for source, destination in list(linked_redirects.items()):
+        if destination not in records and destination not in HAND_BUILT:
+            skipped_archives[source] = f'Redirects to an unavailable destination: {destination}'
+            del linked_redirects[source]
     print(f'Parsed {len(records)} source pages and found {len(assets)} local assets.', flush=True)
     missing_media = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=7) as workers:
@@ -339,19 +361,32 @@ def main():
                 future.result()
             except Exception as exc:
                 missing_media[pending[future]] = str(exc)
-    posts = sorted((item for item in records.values() if item['published']), key=lambda item: item['published'], reverse=True)
+    posts = [records[path] for path in sitemap_parts['post-sitemap.xml'] if path in records]
     archive = '<section><h2>All fishing reports and articles</h2><ul>' + ''.join(
         f'<li><a href="{html.escape(item["path"])}">{html.escape(item["heading"])}</a></li>' for item in posts
     ) + '</ul></section>'
     for path, record in records.items():
+        if record['assets'] & missing_media.keys():
+            fragment = BeautifulSoup(record['content'], 'html.parser')
+            for node in fragment.select('img[src], a[href], source[src]'):
+                target_url = node.get('src') or node.get('href')
+                if urlsplit(target_url).path in missing_media:
+                    if node.name == 'a':
+                        node.unwrap()
+                    else:
+                        node.decompose()
+            record['content'] = str(fragment)
+            if record['image'] and urlsplit(record['image']).path in missing_media:
+                record['image'] = None
         target = route_file(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(render(record, archive if path == '/blog/' else ''), encoding='utf-8')
     assert all(route_file(path).is_file() for path in entries.keys() - REDIRECTS.keys())
-    write_site_metadata(entries)
+    write_site_metadata(entries, sitemap_parts, linked_redirects)
     report = dict(source_urls=len(entries), generated=indexed_count, extra_archives=len(records)-indexed_count,
                   skipped_archives=skipped_archives, retained=sorted(HAND_BUILT),
-                  redirects=REDIRECTS, media_files=len(assets)-len(missing_media), missing_media=missing_media,
+                  redirects=REDIRECTS, linked_archive_redirects=linked_redirects,
+                  media_files=len(assets)-len(missing_media), missing_media=missing_media,
                   forms={path: item['forms'] for path, item in sorted(records.items()) if item['forms']},
                   urls=sorted(entries), articles_in_archive=len(posts))
     (ROOT / '.github' / 'migration-report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
