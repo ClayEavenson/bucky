@@ -18,7 +18,10 @@ ROOT = Path.cwd()
 ORIGIN = 'https://tampafloridafishingguide.com'
 HOSTS = {'tampafloridafishingguide.com', 'www.tampafloridafishingguide.com'}
 HAND_BUILT = {'/', '/book/', '/rates/'}
-REDIRECTS = {'/book-now-test/': '/book/'}
+REDIRECTS = {
+    '/book-now-test/': '/book/',
+    '/guide-to-summer-fishing-in-tampa-bay/': '/inshore-fishing-tampa-bay-this-summer/',
+}
 ALLOWED = set('a abbr b blockquote br caption code col colgroup dd details div dl dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i img li mark ol p pre s section small span strong sub summary sup table tbody td th thead tfoot tr u ul time iframe video source'.split())
 MEDIA = {'.avif', '.gif', '.jpg', '.jpeg', '.png', '.webp', '.pdf', '.mp4', '.webm'}
 PLAYER_HOSTS = {'www.youtube.com', 'www.youtube-nocookie.com', 'player.vimeo.com', 'booking.unfairsoftware.com'}
@@ -226,7 +229,7 @@ def fetch_asset(path):
     target.write_bytes(data)
 
 
-def write_sitemap(entries):
+def write_sitemap(filename, entries):
     namespace = 'http://www.sitemaps.org/schemas/sitemap/0.9'
     ET.register_namespace('', namespace)
     root = ET.Element(f'{{{namespace}}}urlset')
@@ -237,8 +240,32 @@ def write_sitemap(entries):
         ET.SubElement(node, f'{{{namespace}}}loc').text = ORIGIN + path
         if lastmod:
             ET.SubElement(node, f'{{{namespace}}}lastmod').text = lastmod
-    ET.ElementTree(root).write(ROOT / 'sitemap.xml', encoding='utf-8', xml_declaration=True)
-    (ROOT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {ORIGIN}/sitemap.xml\n', encoding='utf-8')
+    ET.ElementTree(root).write(ROOT / filename, encoding='utf-8', xml_declaration=True)
+
+
+def write_site_metadata(entries):
+    sitemap_names = ['page-sitemap.xml', 'post-sitemap.xml']
+    namespace = 'http://www.sitemaps.org/schemas/sitemap/0.9'
+    sitemap_index = ET.Element(f'{{{namespace}}}sitemapindex')
+    for name in sitemap_names:
+        write_sitemap(name, dict(sitemap(f'{ORIGIN}/{name}')))
+        child = ET.SubElement(sitemap_index, f'{{{namespace}}}sitemap')
+        ET.SubElement(child, f'{{{namespace}}}loc').text = f'{ORIGIN}/{name}'
+    ET.ElementTree(sitemap_index).write(ROOT / 'sitemap_index.xml', encoding='utf-8', xml_declaration=True)
+    write_sitemap('sitemap.xml', entries)
+    (ROOT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {ORIGIN}/sitemap_index.xml\n', encoding='utf-8')
+    config_path = ROOT / 'vercel.json'
+    config = json.loads(config_path.read_text(encoding='utf-8'))
+    redirects = config.setdefault('redirects', [])
+    existing = {item['source']: item for item in redirects}
+    for source, destination in REDIRECTS.items():
+        for variant in (source, source.rstrip('/')):
+            rule = {'source': variant, 'destination': destination, 'statusCode': 301}
+            if variant not in existing:
+                redirects.append(rule)
+            elif existing[variant] != rule:
+                raise ValueError(f'Conflicting rule for {variant}')
+    config_path.write_text(json.dumps(config, indent=2) + '\n', encoding='utf-8')
 
 
 def main():
@@ -279,7 +306,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(render(record, archive if path == '/blog/' else ''), encoding='utf-8')
     assert all(route_file(path).is_file() for path in entries.keys() - REDIRECTS.keys())
-    write_sitemap(entries)
+    write_site_metadata(entries)
     report = dict(source_urls=len(entries), generated=len(records), retained=sorted(HAND_BUILT),
                   redirects=REDIRECTS, media_files=len(assets)-len(missing_media), missing_media=missing_media,
                   forms={path: item['forms'] for path, item in sorted(records.items()) if item['forms']},
