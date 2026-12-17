@@ -4,6 +4,11 @@
       "source": "/book-now-test",
       "destination": "/book/",
       "statusCode": 301
+    },
+    {
+      "source": "/book-now-test/",
+      "destination": "/book/",
+      "statusCode": 301
     }
   ]
 }
