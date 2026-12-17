@@ -26,6 +26,8 @@ ALLOWED = set('a abbr b blockquote br caption code col colgroup dd details div d
 MEDIA = {'.avif', '.gif', '.jpg', '.jpeg', '.png', '.webp', '.pdf', '.mp4', '.webm'}
 PLAYER_HOSTS = {'www.youtube.com', 'www.youtube-nocookie.com', 'player.vimeo.com', 'booking.unfairsoftware.com'}
 NAV = [('Charters', '/tampa-fishing-trips/'), ('Rates', '/rates/'), ('Reviews', '/testimonials/'), ('About', '/about-capt-bucky-goldman/'), ('Photos', '/gallery/'), ('Blog', '/blog/'), ('FAQs', '/faqs/'), ('Contact', '/contact-us/')]
+ARCHIVE_PATH = re.compile(r'^/(?:(?:author|category|tag)/[^/]+(?:/page/[0-9]+)?|(?:blog/)?page/[0-9]+|[0-9]{4}(?:/[0-9]{2}){0,2}(?:/page/[0-9]+)?)/$')
+IMAGE_SIZE = re.compile(r'-[0-9]+x[0-9]+(?=-[0-9]+$|$)')
 
 
 def fetch(url, max_bytes=20_000_000):
@@ -103,13 +105,19 @@ def snapshot(path):
     soup = BeautifulSoup(raw, 'html.parser')
     headings = soup.select('h1')
     title = soup.title.get_text(' ', strip=True) if soup.title else ''
-    if not title or not headings:
-        raise ValueError(f'Missing page title or heading: {path}')
+    if not title:
+        raise ValueError(f'Missing page title: {path}')
+    archive_links = set()
+    for link in soup.select('a[href]'):
+        linked = urlsplit(urljoin(source, link['href']))
+        if linked.hostname in HOSTS and not linked.query and ARCHIVE_PATH.fullmatch(linked.path):
+            archive_links.add(linked.path)
     content = (soup.select_one('.elementor-widget-theme-post-content') or soup.select_one('.entry-content')
                or soup.select_one('main, [role=main]') or soup.select_one('.elementor-location-archive, .elementor-location-single'))
     if content is None:
         raise ValueError(f'Missing content region: {path}')
-    heading = (content.find('h1') or headings[0]).get_text(' ', strip=True)
+    heading_node = content.find('h1') or (headings[0] if headings else None)
+    heading = heading_node.get_text(' ', strip=True) if heading_node else title.split(' - ')[0]
     forms = [form.get('id', '') for form in content.find_all('form')]
     assets = set()
     schema = []
@@ -182,7 +190,7 @@ def snapshot(path):
                 image=og_image, published=metadata(soup, 'article:published_time'),
                 modified=metadata(soup, 'article:modified_time'), robots=metadata(soup, 'robots'),
                 canonical=(soup.select_one('link[rel=canonical]') or {}).get('href', source),
-                schema=schema, assets=assets, forms=forms, content=clean)
+                schema=schema, assets=assets, forms=forms, content=clean, archive_links=archive_links)
 
 
 def render(record, extra=''):
@@ -222,7 +230,23 @@ def fetch_asset(path):
     target = ROOT / relative_file(path)
     if target.is_file():
         return
-    data, _, media_type = fetch(ORIGIN + quote(unquote(path), safe='/'), 24_000_000)
+    dirname, _, name = unquote(path).rpartition('/')
+    stem, extension = name.rsplit('.', 1)
+    candidates = [stem]
+    current = stem
+    while IMAGE_SIZE.search(current):
+        current = IMAGE_SIZE.sub('', current)
+        candidates.append(current)
+    if len(candidates) > 1 and re.search(r'-[0-9]+$', current):
+        candidates.append(re.sub(r'-[0-9]+$', '', current))
+    for candidate in candidates:
+        try:
+            url = ORIGIN + quote(f'{dirname}/{candidate}.{extension}', safe='/')
+            data, _, media_type = fetch(url, 24_000_000)
+            break
+        except HTTPError as error:
+            if error.code != 404 or candidate == candidates[-1]:
+                raise
     if not (media_type.startswith(('image/', 'video/')) or media_type == 'application/pdf') or media_type == 'image/svg+xml':
         raise ValueError(f'Invalid media type for {path}: {media_type}')
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -288,6 +312,24 @@ def main():
                 failures[path] = str(exc)
     if failures:
         raise RuntimeError(f'Could not migrate {len(failures)} routes: {json.dumps(failures)}')
+    indexed_count = len(records)
+    checked_archives = set(entries)
+    skipped_archives = {}
+    for _ in range(3):
+        archive_paths = set().union(*(item['archive_links'] for item in records.values())) - checked_archives
+        if not archive_paths:
+            break
+        checked_archives.update(archive_paths)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as workers:
+            pending = {workers.submit(snapshot, path): path for path in archive_paths}
+            for future in concurrent.futures.as_completed(pending):
+                path = pending[future]
+                try:
+                    item = future.result()
+                    records[path] = item
+                    assets.update(item['assets'])
+                except Exception as exc:
+                    skipped_archives[path] = str(exc)
     print(f'Parsed {len(records)} source pages and found {len(assets)} local assets.', flush=True)
     missing_media = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=7) as workers:
@@ -307,7 +349,8 @@ def main():
         target.write_text(render(record, archive if path == '/blog/' else ''), encoding='utf-8')
     assert all(route_file(path).is_file() for path in entries.keys() - REDIRECTS.keys())
     write_site_metadata(entries)
-    report = dict(source_urls=len(entries), generated=len(records), retained=sorted(HAND_BUILT),
+    report = dict(source_urls=len(entries), generated=indexed_count, extra_archives=len(records)-indexed_count,
+                  skipped_archives=skipped_archives, retained=sorted(HAND_BUILT),
                   redirects=REDIRECTS, media_files=len(assets)-len(missing_media), missing_media=missing_media,
                   forms={path: item['forms'] for path, item in sorted(records.items()) if item['forms']},
                   urls=sorted(entries), articles_in_archive=len(posts))
