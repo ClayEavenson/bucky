@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://tampafloridafishingguide.com/sitemap_index.xml

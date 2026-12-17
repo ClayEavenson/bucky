@@ -9,6 +9,16 @@
       "source": "/book-now-test/",
       "destination": "/book/",
       "statusCode": 301
+    },
+    {
+      "source": "/guide-to-summer-fishing-in-tampa-bay/",
+      "destination": "/inshore-fishing-tampa-bay-this-summer/",
+      "statusCode": 301
+    },
+    {
+      "source": "/guide-to-summer-fishing-in-tampa-bay",
+      "destination": "/inshore-fishing-tampa-bay-this-summer/",
+      "statusCode": 301
     }
   ]
 }
