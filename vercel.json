@@ -1,0 +1,9 @@
+{
+  "redirects": [
+    {
+      "source": "/book-now-test",
+      "destination": "/book/",
+      "statusCode": 301
+    }
+  ]
+}
