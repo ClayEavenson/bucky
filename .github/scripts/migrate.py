@@ -226,10 +226,54 @@ def post_card(record):
             f'<h2>{escaped_title}</h2>{teaser}</div></a></li>')
 
 
+POSTS_PER_PAGE = 12
+
+
+def blog_page_path(page):
+    return '/blog/' if page == 1 else f'/blog/page/{page}/'
+
+
+def blog_page_links(page, page_count):
+    if page_count < 2:
+        return ''
+    numbers = ''.join(
+        f'<li><span aria-current="page">{number}</span></li>' if number == page else
+        f'<li><a href="{blog_page_path(number)}" aria-label="Page {number}">{number}</a></li>'
+        for number in range(1, page_count + 1)
+    )
+    previous = f'<a rel="prev" href="{blog_page_path(page - 1)}">Previous posts</a>' if page > 1 else ''
+    next_link = (
+        f'<a class="blog-pagination-next" rel="next" href="{blog_page_path(page + 1)}">See more posts <span aria-hidden="true">→</span></a>'
+        if page < page_count else ''
+    )
+    return (f'<nav class="blog-pagination" aria-label="Blog pages"><ol>{numbers}</ol>'
+            f'<div class="blog-pagination-directions">{previous}{next_link}</div></nav>')
+
+
+def write_blog_pages(template, posts):
+    pages = []
+    page_count = max(1, (len(posts) + POSTS_PER_PAGE - 1) // POSTS_PER_PAGE)
+    for page in range(1, page_count + 1):
+        start = (page - 1) * POSTS_PER_PAGE
+        entries = posts[start:start + POSTS_PER_PAGE]
+        path = blog_page_path(page)
+        grid = '<ol class="post-grid" aria-label="Fishing reports, newest first">' + ''.join(post_card(item) for item in entries) + '</ol>'
+        record = dict(template, path=path, nav_path='/blog/', canonical=ORIGIN + path, published='',
+                      content='<p class="post-intro">Fishing reports and articles from Capt. Bucky, newest first.</p>'
+                              + grid + blog_page_links(page, page_count))
+        if page > 1:
+            record.update(title=f'{template["title"]} | Page {page}', schema=[])
+        target = route_file(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(render(record), encoding='utf-8')
+        pages.append({'path': path, 'posts': [item['path'] for item in entries]})
+    return pages
+
+
 def render(record):
     escape = html.escape
     path = record['path']
-    nav = ''.join(f'<a href="{href}"' + (' aria-current="page"' if href == path else '') + f'>{label}</a>' for label, href in NAV)
+    nav = ''.join(f'<a href="{href}"' + (' aria-current="page"' if href == record.get('nav_path', path) else '') + f'>{label}</a>' for label, href in NAV)
     head = [f'<link rel="canonical" href="{escape(record["canonical"])}">']
     for key, value in [('description', record['description']), ('robots', record['robots'])]:
         if value:
@@ -411,10 +455,11 @@ def main():
                 alt = html.escape(record['image_alt'])
                 record['content'] = f'<figure class="post-featured"><img src="{image}" alt="{alt}" decoding="async"></figure>' + record['content']
     posts = sorted((records[path] for path in post_paths), key=lambda item: (publication_time(item), item['path']), reverse=True)
-    archive = '<ol class="post-grid" aria-label="Fishing reports, newest first">' + ''.join(post_card(item) for item in posts) + '</ol>'
-    records['/blog/']['content'] = '<p class="post-intro">Fishing reports and articles from Capt. Bucky, newest first.</p>' + archive
-    records['/blog/']['published'] = ''
+    blog_pages = write_blog_pages(records['/blog/'], posts)
+    paginated_paths = {page['path'] for page in blog_pages}
     for path, record in records.items():
+        if path in paginated_paths:
+            continue
         target = route_file(path)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(render(record), encoding='utf-8')
@@ -434,7 +479,7 @@ def main():
                   redirects=REDIRECTS, linked_archive_redirects=linked_redirects,
                   media_files=len(assets)-len(missing_media), missing_media=missing_media,
                   forms={path: item['forms'] for path, item in sorted(records.items()) if item['forms']},
-                  urls=sorted(entries), articles_in_archive=len(posts),
+                  urls=sorted(entries), articles_in_archive=len(posts), blog_pages=blog_pages,
                   ordered_posts=[{'path': item['path'], 'published': item['published'],
                                   'images': len(BeautifulSoup(item['content'], 'html.parser').select('img[src]'))} for item in posts])
     (ROOT / '.github' / 'migration-report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
