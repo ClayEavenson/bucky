@@ -56,3 +56,12 @@ footer { border-top: 4px solid var(--yellow); padding-block: 30px; }
 .post-card h2 { margin-block: 6px 8px; font-size: 30px; }
 .post-card p { margin-block: 0; }
 .post-featured img { display: block; width: 100%; height: auto; }
+
+.blog-pagination { display: grid; gap: 16px; margin-top: 28px; padding-block: 0; }
+.blog-pagination ol { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.blog-pagination ol :is(a, span) { display: grid; min-width: 44px; min-height: 44px; place-items: center; border: 1px solid var(--yellow); color: var(--yellow); }
+.blog-pagination ol [aria-current] { background: var(--yellow); color: var(--ink); font: 800 20px 'Barlow Condensed', sans-serif; }
+.blog-pagination-directions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.blog-pagination-directions a { padding: 9px 14px; border: 1px solid var(--yellow); }
+.blog-pagination-directions .blog-pagination-next { background: var(--yellow); color: var(--ink); }
+.blog-pagination a:hover, .blog-pagination a:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
