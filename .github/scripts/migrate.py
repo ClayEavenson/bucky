@@ -26,9 +26,7 @@ REDIRECTS = {
 ALLOWED = set('a abbr b blockquote br caption code col colgroup dd details div dl dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i img li mark ol p pre s section small span strong sub summary sup table tbody td th thead tfoot tr u ul time iframe video source'.split())
 MEDIA = {'.avif', '.gif', '.jpg', '.jpeg', '.png', '.webp', '.pdf', '.mp4', '.webm'}
 PLAYER_HOSTS = {'www.youtube.com', 'www.youtube-nocookie.com', 'player.vimeo.com', 'booking.unfairsoftware.com'}
-NAV = [('Charters', '/tampa-fishing-trips/'), ('Rates', '/rates/'), ('Reviews', '/testimonials/'), ('About', '/about-capt-bucky-goldman/'), ('Photos', '/gallery/'), ('Blog', '/blog/'), ('FAQs', '/faqs/'), ('Contact', '/contact-us/')]
 ARCHIVE_PATH = re.compile(r'^/(?:(?:author|category|tag)/[^/]+(?:/page/[0-9]+)?|(?:blog/)?page/[0-9]+|[0-9]{4}(?:/[0-9]{2}){0,2}(?:/page/[0-9]+)?)/$')
-SOCIAL_LINKS = '''<div class="social-links" aria-label="Social media"><a href="https://www.facebook.com/BagemFishingCharters" aria-label="Facebook"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path></svg></a><a href="https://www.instagram.com/bagemfishingcharters/" aria-label="Instagram"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg></a></div>'''
 IMAGE_SIZE = re.compile(r'-[0-9]+x[0-9]+(?=-[0-9]+$|$)')
 
 
@@ -270,10 +268,18 @@ def write_blog_pages(template, posts):
     return pages
 
 
+def site_header(active_path):
+    homepage = (ROOT / 'index.html').read_text(encoding='utf-8')
+    header = re.search(r'<header class="site-header">.*?</header>', homepage, re.S)
+    if not header:
+        raise ValueError('Missing shared header in index.html')
+    link = f'<a href="{html.escape(active_path)}"'
+    return header[0].replace(link, link + ' aria-current="page"', 1)
+
+
 def render(record):
     escape = html.escape
     path = record['path']
-    nav = ''.join(f'<a href="{href}"' + (' aria-current="page"' if href == record.get('nav_path', path) else '') + f'>{label}</a>' for label, href in NAV)
     head = [f'<link rel="canonical" href="{escape(record["canonical"])}">']
     for key, value in [('description', record['description']), ('robots', record['robots'])]:
         if value:
@@ -294,9 +300,9 @@ def render(record):
 <title>{title}</title>
 {''.join(head)}
 <link rel="stylesheet" href="/interior.css">
+<link rel="stylesheet" href="/site-header.css">
 </head><body>
-<header><div class="top"><div class="wrap"><a href="tel:4079777650">(407) 977-7650</a><a href="mailto:bagemfishing@gmail.com">bagemfishing@gmail.com</a>{SOCIAL_LINKS}</div></div>
-<nav class="wrap" aria-label="Main navigation"><a href="/"><img width="96" height="96" src="/images/bagem-fishing-charters-logo.webp" alt="Bag’Em Fishing Charters home"></a>{nav}<a class="cta" href="/book/">Book it</a></nav></header>
+{site_header(record.get('nav_path', path))}
 <main id="content"><div class="heading"><div class="wrap"><h1>{heading}</h1>{byline}</div></div>
 <article class="content">{record['content']}</article></main>
 <footer><div class="wrap"><strong>Bag’Em Fishing Charters</strong> · Tampa Bay, Florida<br><a href="tel:4079777650">(407) 977-7650</a> · <a href="/book/">Book online</a></div></footer>
@@ -466,12 +472,12 @@ def main():
     for path in ('/book/', '/rates/'):
         target = route_file(path)
         markup = target.read_text(encoding='utf-8')
-        if 'class="social-links"' not in markup:
-            top_bar_end = '</a></div></div>\n<nav'
-            if top_bar_end not in markup:
-                raise ValueError(f'Cannot find header contact bar: {path}')
-            markup = markup.replace(top_bar_end, '</a>' + SOCIAL_LINKS + '</div></div>\n<nav', 1)
-            target.write_text(markup, encoding='utf-8')
+        markup, count = re.subn(r'<header(?:\s[^>]*)?>.*?</header>', lambda _: site_header(path), markup, count=1, flags=re.S)
+        if not count:
+            raise ValueError(f'Cannot find header on {path}')
+        if 'href="/site-header.css"' not in markup:
+            markup = markup.replace('</head>', '<link rel="stylesheet" href="/site-header.css">\n</head>', 1)
+        target.write_text(markup, encoding='utf-8')
     assert all(route_file(path).is_file() for path in entries.keys() - REDIRECTS.keys())
     write_site_metadata(entries, sitemap_parts, linked_redirects)
     report = dict(source_urls=len(entries), generated=indexed_count, extra_archives=len(records)-indexed_count,
