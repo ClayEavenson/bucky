@@ -1,6 +1,7 @@
 """Snapshot the published Bag'Em site into its replacement Git repository."""
 
 import concurrent.futures
+from datetime import datetime, timezone
 import html
 import json
 import re
@@ -27,6 +28,7 @@ MEDIA = {'.avif', '.gif', '.jpg', '.jpeg', '.png', '.webp', '.pdf', '.mp4', '.we
 PLAYER_HOSTS = {'www.youtube.com', 'www.youtube-nocookie.com', 'player.vimeo.com', 'booking.unfairsoftware.com'}
 NAV = [('Charters', '/tampa-fishing-trips/'), ('Rates', '/rates/'), ('Reviews', '/testimonials/'), ('About', '/about-capt-bucky-goldman/'), ('Photos', '/gallery/'), ('Blog', '/blog/'), ('FAQs', '/faqs/'), ('Contact', '/contact-us/')]
 ARCHIVE_PATH = re.compile(r'^/(?:(?:author|category|tag)/[^/]+(?:/page/[0-9]+)?|(?:blog/)?page/[0-9]+|[0-9]{4}(?:/[0-9]{2}){0,2}(?:/page/[0-9]+)?)/$')
+SOCIAL_LINKS = '''<div class="social-links" aria-label="Social media"><a href="https://www.facebook.com/BagemFishingCharters" aria-label="Facebook"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path></svg></a><a href="https://www.instagram.com/bagemfishingcharters/" aria-label="Instagram"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg></a></div>'''
 IMAGE_SIZE = re.compile(r'-[0-9]+x[0-9]+(?=-[0-9]+$|$)')
 
 
@@ -195,13 +197,36 @@ def snapshot(path):
         clean += '<section class="contact-options"><h2>Contact Bag’Em Fishing Charters</h2><p><a href="tel:4079777650">Call (407) 977-7650</a> or <a href="mailto:bagemfishing@gmail.com">email Capt. Bucky</a>.</p></section>'
     og_image = public_url(source, metadata(soup, 'og:image'), assets)
     return dict(path=path, title=title, heading=heading, description=metadata(soup, 'description'),
-                image=og_image, published=metadata(soup, 'article:published_time'),
+                image=og_image, image_alt=metadata(soup, 'og:image:alt'), published=metadata(soup, 'article:published_time') or
+                next((node.get('datePublished', '') for graph in schema if isinstance(graph, dict) for node in graph.get('@graph', [graph]) if isinstance(node, dict) and node.get('datePublished')), ''),
                 modified=metadata(soup, 'article:modified_time'), robots=metadata(soup, 'robots'),
                 canonical=(soup.select_one('link[rel=canonical]') or {}).get('href', source),
                 schema=schema, assets=assets, forms=forms, content=clean, archive_links=archive_links)
 
 
-def render(record, extra=''):
+def publication_time(record):
+    value = datetime.fromisoformat(record['published'].replace('Z', '+00:00'))
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def post_card(record):
+    date = publication_time(record)
+    date_label = f'{date:%B} {date.day}, {date.year}'
+    escaped_path = html.escape(record['path'])
+    escaped_title = html.escape(record['heading'])
+    image = record['image']
+    if not image:
+        photo = BeautifulSoup(record['content'], 'html.parser').select_one('img[src]')
+        image = photo['src'] if photo else None
+    thumbnail = f'<img src="{html.escape(image)}" alt="" loading="lazy" decoding="async">' if image else ''
+    description = html.escape(record['description'])
+    teaser = f'<p>{description}</p>' if description else ''
+    return (f'<li class="post-card"><a href="{escaped_path}">{thumbnail}'
+            f'<div class="post-card-copy"><time datetime="{date.date()}">{date_label}</time>'
+            f'<h2>{escaped_title}</h2>{teaser}</div></a></li>')
+
+
+def render(record):
     escape = html.escape
     path = record['path']
     nav = ''.join(f'<a href="{href}"' + (' aria-current="page"' if href == path else '') + f'>{label}</a>' for label, href in NAV)
@@ -226,10 +251,10 @@ def render(record, extra=''):
 {''.join(head)}
 <link rel="stylesheet" href="/interior.css">
 </head><body>
-<header><div class="top"><div class="wrap"><a href="tel:4079777650">(407) 977-7650</a><a href="mailto:bagemfishing@gmail.com">bagemfishing@gmail.com</a></div></div>
+<header><div class="top"><div class="wrap"><a href="tel:4079777650">(407) 977-7650</a><a href="mailto:bagemfishing@gmail.com">bagemfishing@gmail.com</a>{SOCIAL_LINKS}</div></div>
 <nav class="wrap" aria-label="Main navigation"><a href="/"><img width="96" height="96" src="/images/bagem-fishing-charters-logo.webp" alt="Bag’Em Fishing Charters home"></a>{nav}<a class="cta" href="/book/">Book it</a></nav></header>
 <main id="content"><div class="heading"><div class="wrap"><h1>{heading}</h1>{byline}</div></div>
-<article class="content">{record['content']}{extra}</article></main>
+<article class="content">{record['content']}</article></main>
 <footer><div class="wrap"><strong>Bag’Em Fishing Charters</strong> · Tampa Bay, Florida<br><a href="tel:4079777650">(407) 977-7650</a> · <a href="/book/">Book online</a></div></footer>
 </body></html>'''
 
@@ -361,10 +386,7 @@ def main():
                 future.result()
             except Exception as exc:
                 missing_media[pending[future]] = str(exc)
-    posts = [records[path] for path in sitemap_parts['post-sitemap.xml'] if path in records]
-    archive = '<section><h2>All fishing reports and articles</h2><ul>' + ''.join(
-        f'<li><a href="{html.escape(item["path"])}">{html.escape(item["heading"])}</a></li>' for item in posts
-    ) + '</ul></section>'
+    post_paths = set(sitemap_parts['post-sitemap.xml']) - REDIRECTS.keys()
     for path, record in records.items():
         if record['assets'] & missing_media.keys():
             fragment = BeautifulSoup(record['content'], 'html.parser')
@@ -378,9 +400,33 @@ def main():
             record['content'] = str(fragment)
             if record['image'] and urlsplit(record['image']).path in missing_media:
                 record['image'] = None
+        if path in post_paths and record['image']:
+            photo_path = urlsplit(record['image']).path
+            image_paths = [urlsplit(node['src']).path for node in BeautifulSoup(record['content'], 'html.parser').select('img[src]')]
+            def original_path(value):
+                photo = Path(value)
+                return photo.with_name(IMAGE_SIZE.sub('', photo.stem) + photo.suffix)
+            if photo_path and all(original_path(photo_path) != original_path(value) for value in image_paths if value):
+                image = html.escape(record['image'])
+                alt = html.escape(record['image_alt'])
+                record['content'] = f'<figure class="post-featured"><img src="{image}" alt="{alt}" decoding="async"></figure>' + record['content']
+    posts = sorted((records[path] for path in post_paths), key=lambda item: (publication_time(item), item['path']), reverse=True)
+    archive = '<ol class="post-grid" aria-label="Fishing reports, newest first">' + ''.join(post_card(item) for item in posts) + '</ol>'
+    records['/blog/']['content'] = '<p class="post-intro">Fishing reports and articles from Capt. Bucky, newest first.</p>' + archive
+    records['/blog/']['published'] = ''
+    for path, record in records.items():
         target = route_file(path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(render(record, archive if path == '/blog/' else ''), encoding='utf-8')
+        target.write_text(render(record), encoding='utf-8')
+    for path in ('/book/', '/rates/'):
+        target = route_file(path)
+        markup = target.read_text(encoding='utf-8')
+        if 'class="social-links"' not in markup:
+            top_bar_end = '</a></div></div>\n<nav'
+            if top_bar_end not in markup:
+                raise ValueError(f'Cannot find header contact bar: {path}')
+            markup = markup.replace(top_bar_end, '</a>' + SOCIAL_LINKS + '</div></div>\n<nav', 1)
+            target.write_text(markup, encoding='utf-8')
     assert all(route_file(path).is_file() for path in entries.keys() - REDIRECTS.keys())
     write_site_metadata(entries, sitemap_parts, linked_redirects)
     report = dict(source_urls=len(entries), generated=indexed_count, extra_archives=len(records)-indexed_count,
@@ -388,7 +434,9 @@ def main():
                   redirects=REDIRECTS, linked_archive_redirects=linked_redirects,
                   media_files=len(assets)-len(missing_media), missing_media=missing_media,
                   forms={path: item['forms'] for path, item in sorted(records.items()) if item['forms']},
-                  urls=sorted(entries), articles_in_archive=len(posts))
+                  urls=sorted(entries), articles_in_archive=len(posts),
+                  ordered_posts=[{'path': item['path'], 'published': item['published'],
+                                  'images': len(BeautifulSoup(item['content'], 'html.parser').select('img[src]'))} for item in posts])
     (ROOT / '.github' / 'migration-report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(f'Validated {len(entries)} sitemap routes, including {len(REDIRECTS)} redirect. Missing media: {len(missing_media)}.', flush=True)
 
