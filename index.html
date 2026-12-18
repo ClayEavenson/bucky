@@ -13,6 +13,9 @@ a{color:#FFD23F}a:hover{color:#FF6A1A}
 summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
 @media (max-width:700px){.wall{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 html{scroll-behavior:smooth}
+.species-strip{margin:0;background:#FFD23F;color:#0B1F24;padding:14px 12px;border-block:4px solid #0B1F24;text-align:center;font:400 clamp(14px,4.4vw,30px)/1.35 'Bowlby One',sans-serif;text-transform:uppercase}
+.species-strip a{color:inherit;text-decoration:none}
+.species-strip a:is(:hover,:focus-visible){text-decoration:underline}
 </style>
 <link rel="canonical" href="https://tampafloridafishingguide.com/">
 <link rel="stylesheet" href="/site-header.css">
@@ -65,12 +68,8 @@ html{scroll-behavior:smooth}
 <div style="position: absolute; top: 280px; right: 3%; background: #7FE0C9; color: #0B1F24; padding: 10px 16px; transform: rotate(-6deg); font-family: 'Barlow Condensed'; font-weight: 800; font-size: 18px; text-transform: uppercase; border: 3px solid #0B1F24">Planes in 16″ of water</div>
 </div>
 
-<!-- ticker -->
-<div style="background: #FFD23F; overflow: hidden; border-top: 4px solid #0B1F24; border-bottom: 4px solid #0B1F24">
-<div style="display: flex; gap: 36px; padding: 14px 24px; white-space: nowrap; font-family: 'Bowlby One'; font-size: 30px; text-transform: uppercase">
-<a href="/redfish/" style="color: #0B1F24; text-decoration: none">Redfish</a><span aria-hidden="true" style="color: #0B1F24">/</span><a href="/snook/" style="color: #0B1F24; text-decoration: none">Snook</a><span aria-hidden="true" style="color: #0B1F24">/</span><a href="/spotted-sea-trout/" style="color: #0B1F24; text-decoration: none">Seatrout</a><span aria-hidden="true" style="color: #0B1F24">/</span><a href="/tarpon/" style="color: #0B1F24; text-decoration: none">Tarpon</a><span aria-hidden="true" style="color: #0B1F24">/</span><a href="/black-drum/" style="color: #0B1F24; text-decoration: none">Black Drum</a><span aria-hidden="true" style="color: #0B1F24">/</span><a href="/redfish/" style="color: #0B1F24; text-decoration: none">Redfish</a>
-</div>
-</div>
+<!-- Fish species -->
+<p class="species-strip"><a href="/redfish/">Redfish</a>, <a href="/snook/">Snook</a>, <a href="/spotted-sea-trout/">Trout</a>, <a href="/popular-tampa-fish-species/">and more</a></p>
 
 <!-- SERVICES -->
 <div style="max-width: 1320px; margin: 0 auto; padding: 100px 24px">
