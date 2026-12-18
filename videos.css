@@ -1,0 +1,6 @@
+.content.video-archive { width: min(100% - 48px, 1320px); }
+.video-archive-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 20px; margin: 0; padding: 0; list-style: none; }
+.video-archive-grid iframe { display: block; min-height: 200px; background: var(--ink); }
+.video-archive-grid h2 { margin: 12px 0 0; font-size: 25px; }
+@media (max-width: 900px) { .video-archive-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .video-archive-grid { grid-template-columns: minmax(0, 1fr); } }
