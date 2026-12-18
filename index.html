@@ -16,6 +16,12 @@ html{scroll-behavior:smooth}
 .species-strip{margin:0;background:#FFD23F;color:#0B1F24;padding:14px 12px;border-block:4px solid #0B1F24;text-align:center;font:400 clamp(14px,4.4vw,30px)/1.35 'Bowlby One',sans-serif;text-transform:uppercase}
 .species-strip a{color:inherit;text-decoration:none}
 .species-strip a:is(:hover,:focus-visible){text-decoration:underline}
+.home-videos{background:#133238}
+.home-videos-inner{max-width:1320px;margin:0 auto;padding:clamp(56px,8vw,100px) 24px}
+.home-videos h2{margin:0 0 32px;font:400 clamp(38px,6vw,56px)/1 'Bowlby One',sans-serif;text-transform:uppercase}
+.home-video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px 20px}
+.home-video-player{display:block;width:100%;min-height:200px;aspect-ratio:16/9;border:0;background:#0b1f24}
+.home-video-grid h3{margin:12px 0 0;font:800 24px/1.15 'Barlow Condensed',sans-serif;text-transform:uppercase}
 </style>
 <link rel="canonical" href="https://tampafloridafishingguide.com/">
 <link rel="stylesheet" href="/site-header.css">
@@ -144,16 +150,25 @@ html{scroll-behavior:smooth}
 </div>
 
 <!-- VIDEOS -->
-<div style="background: #133238">
-<div style="max-width: 1320px; margin: 0 auto; padding: 100px 24px">
-<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 32px"><h2 style="margin: 0; font-family: 'Bowlby One'; font-weight: 400; font-size: 56px; line-height: 1; text-transform: uppercase">Hit play.</h2><a href="https://www.instagram.com/bagemfishingcharters/" style="font-family: 'Barlow Condensed'; font-weight: 800; font-size: 20px; text-transform: uppercase">More on Instagram →</a></div>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px">
-<a href="https://www.facebook.com/BagemFishingCharters" style="text-decoration: none; color: #F5F1E6; display: flex; flex-direction: column; gap: 12px"><div style="position: relative"><img src="images/snook-video-thumbnail.jpg" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover"><div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center"><span style="width: 76px; height: 76px; border-radius: 50%; background: #FF6A1A; color: #0B1F24; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><polygon points="7,4 20,12 7,20"></polygon></svg></span></div></div><span style="font-family: 'Barlow Condensed'; font-weight: 800; font-size: 24px; text-transform: uppercase">Snook on the mangrove edge</span></a>
-<a href="https://www.facebook.com/BagemFishingCharters" style="text-decoration: none; color: #F5F1E6; display: flex; flex-direction: column; gap: 12px"><div style="position: relative"><img src="images/redfish-video-thumbnail.jpg" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover"><div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center"><span style="width: 76px; height: 76px; border-radius: 50%; background: #FF6A1A; color: #0B1F24; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><polygon points="7,4 20,12 7,20"></polygon></svg></span></div></div><span style="font-family: 'Barlow Condensed'; font-weight: 800; font-size: 24px; text-transform: uppercase">Redfish under bluebird skies</span></a>
-<a href="https://www.facebook.com/BagemFishingCharters" style="text-decoration: none; color: #F5F1E6; display: flex; flex-direction: column; gap: 12px"><div style="position: relative"><img src="images/kids-fishing-video-thumbnail.jpg" alt="" style="display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover"><div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center"><span style="width: 76px; height: 76px; border-radius: 50%; background: #FF6A1A; color: #0B1F24; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><polygon points="7,4 20,12 7,20"></polygon></svg></span></div></div><span style="font-family: 'Barlow Condensed'; font-weight: 800; font-size: 24px; text-transform: uppercase">Kids camp: first fish</span></a>
+<section class="home-videos" aria-labelledby="home-video-heading">
+<div class="home-videos-inner">
+<h2 id="home-video-heading">Hit play.</h2>
+<div class="home-video-grid">
+<div>
+<iframe class="home-video-player" src="https://www.youtube.com/embed/dBBSzHIjnzg" title="Two artificial lures for Tampa Bay redfish" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+<h3>Two artificial lures for Tampa Bay redfish</h3>
+</div>
+<div>
+<iframe class="home-video-player" src="https://www.youtube.com/embed/dtp-MsGaclE" title="Rod and reel setup for inshore flats fishing" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+<h3>Rod and reel setup for inshore flats fishing</h3>
+</div>
+<div>
+<iframe class="home-video-player" src="https://www.youtube.com/embed/MvqIzVxLZlw" title="How to approach an inshore flat" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+<h3>How to approach an inshore flat</h3>
 </div>
 </div>
 </div>
+</section>
 
 <!-- BLOG -->
 <div style="max-width: 1320px; margin: 0 auto; padding: 100px 24px">
